@@ -1,0 +1,45 @@
+name: Mirror qualified AgentKit v1.0.0
+on:
+  push:
+    branches: [release/mirror-v1.0.0]
+permissions:
+  contents: write
+jobs:
+  mirror:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Copy qualified source, tag and release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          UPSTREAM: Zivora-Logic-Ventures/agentkit-cli
+          QUALIFIED: e039a46833d39495928c5200921ddfcdfd715523722b4fafecd9873e3bd07472
+          ORIGINAL_DEST: 7b69f82e36f2792acbe0dbf376c42038d4657e39abd2e355a51f8582b0081c07
+          TAG: v1.0.0
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REPOSITORY" = wbizmo/zivora-agentkit
+          gh auth setup-git
+          mkdir -p "$RUNNER_TEMP/release-assets"
+          gh release view "$TAG" --repo "$UPSTREAM" --json name,body,isDraft,isPrerelease > "$RUNNER_TEMP/release.json"
+          jq -e '(.isDraft or .isPrerelease) | not' "$RUNNER_TEMP/release.json"
+          gh release download "$TAG" --repo "$UPSTREAM" --pattern SHA256SUMS --pattern '*.tgz' --dir "$RUNNER_TEMP/release-assets"
+          (cd "$RUNNER_TEMP/release-assets"; sha256sum --check SHA256SUMS)
+          git clone "https://github.com/$UPSTREAM.git" "$RUNNER_TEMP/agentkit"
+          cd "$RUNNER_TEMP/agentkit"
+          test "$(git rev-parse "refs/tags/$TAG^{commit}")" = "$QUALIFIED"
+          test "$(git rev-parse origin/main)" = "$QUALIFIED"
+          git checkout --detach "$QUALIFIED"
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          python3 -c 'from pathlib import Path; p=Path("README.md"); p.write_bytes(b"> **Mirror repository:** AgentKit is originally developed and maintained by Zivora Labs. The canonical source, documentation, issues and releases are at [Zivora-Logic-Ventures/agentkit-cli](https://github.com/Zivora-Logic-Ventures/agentkit-cli).\n\n"+p.read_bytes())'
+          git add README.md
+          git commit -m 'docs: identify canonical Zivora Labs upstream'
+          test "$(git diff --name-only "$QUALIFIED" HEAD)" = README.md
+          git remote add mirror "https://github.com/$GITHUB_REPOSITORY.git"
+          git push --atomic --force-with-lease="refs/heads/main:$ORIGINAL_DEST" mirror HEAD:refs/heads/main "refs/tags/$TAG:refs/tags/$TAG"
+          test "$(git ls-remote mirror "refs/tags/$TAG" | cut -f1)" = "$(git rev-parse "refs/tags/$TAG")"
+          test "$(git ls-remote mirror refs/heads/main | cut -f1)" = "$(git rev-parse HEAD)"
+          jq -r '.body' "$RUNNER_TEMP/release.json" > "$RUNNER_TEMP/release-notes.md"
+          gh release create "$TAG" "$RUNNER_TEMP/release-assets/"* --repo "$GITHUB_REPOSITORY" --verify-tag --title "$(jq -r '.name' "$RUNNER_TEMP/release.json")" --notes-file "$RUNNER_TEMP/release-notes.md" --latest
+          gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json name,tagName,assets,url
+          echo "Verified identical qualified tag and README-only main difference."
