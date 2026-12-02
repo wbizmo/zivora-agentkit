@@ -1,3 +1,5 @@
+> **Mirror repository:** AgentKit is originally developed and maintained by Zivora Labs. The canonical source, documentation, issues and releases are at [Zivora-Logic-Ventures/agentkit-cli](https://github.com/Zivora-Logic-Ventures/agentkit-cli).
+
 # AgentKit CLI
 
 [![GitHub release](https://img.shields.io/github/v/release/Zivora-Logic-Ventures/agentkit-cli?display_name=tag)](https://github.com/Zivora-Logic-Ventures/agentkit-cli/releases)
